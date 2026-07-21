@@ -71,6 +71,7 @@ carousel, `LeadCaptureForm`). This keeps First Load JS at ~95 kB.
 - **Tailwind CSS** with a custom blue theme in `tailwind.config.ts`
 - **next/font/google** — Poppins (display) + Manrope (body)
 - API via **Next.js Route Handlers** (`app/api/*/route.ts`)
+- **Convex** — backend database + serverless functions (lead storage)
 - Deployed on **Vercel**
 
 ## Key Requirements — Where They Live
@@ -80,7 +81,8 @@ carousel, `LeadCaptureForm`). This keeps First Load JS at ~95 kB.
 | App Router + TypeScript | `app/`, typed props/data in `types/index.ts` |
 | Tailwind custom theme | `tailwind.config.ts` (`brand` blue scale, fonts, keyframes) |
 | API route (GET) | `app/api/programs/route.ts`, consumed by `DomainExpertise.tsx` |
-| API route (POST, bonus) | `app/api/leads/route.ts` with server-side validation |
+| API route (POST, bonus) | `app/api/leads/route.ts` — validates, then persists to **Convex** |
+| Database (bonus) | **Convex** `leads` table via the `createLead` mutation (`convex/`) |
 | Loading + error states | Skeleton + retry in `DomainExpertise.tsx` |
 | Form states + validation | `LeadCaptureForm.tsx` (idle -> submitting -> success/error) |
 | Smooth scroll + active nav | `scroll-behavior` + `lib/hooks/useActiveSection.ts` (IntersectionObserver) |
@@ -99,13 +101,44 @@ carousel, `LeadCaptureForm`). This keeps First Load JS at ~95 kB.
   required fields server-side** (mirrored on the client for instant feedback),
   and returns `201` on success or `422` with field-level errors.
 
-**Persistence is deliberately simplified** for this assignment: leads are held in
-an in-memory array, appended to a JSON file in the OS temp dir as a
-demonstration, and logged server-side (visible in `npm run dev` and in Vercel
-function logs). On serverless hosts this file is ephemeral. **With more time I'd
-swap this for a real database** — e.g. Supabase/Postgres via Prisma, or Vercel
-Postgres — behind the same route handler, with rate limiting and spam
-protection.
+**Leads are persisted to Convex** — a hosted database + serverless functions.
+The Next.js route stays a thin, validated boundary: after validation it calls
+the Convex `createLead` mutation (`convex/leads.ts`) via `ConvexHttpClient`,
+which inserts a row into the `leads` table (`convex/schema.ts`). Convex validates
+the argument types again at its own boundary. A `listLeads` query is included for
+an (auth-gated) admin view.
+
+If `NEXT_PUBLIC_CONVEX_URL` is not set (a bare checkout before Convex is
+configured), the route still validates and returns `201`, logging a warning that
+the lead was not persisted — so the UI works out of the box, and turns into real
+persistence the moment Convex is configured.
+
+## Backend & Database (Convex)
+
+The Convex code lives in `convex/`:
+
+- `schema.ts` — the `leads` table (with a `by_email` index).
+- `leads.ts` — `createLead` mutation (used by the app) + `listLeads` query.
+
+**Setup:**
+
+```bash
+npx convex dev     # logs in, links the deployment, generates convex/_generated/,
+                   # deploys the functions, and writes NEXT_PUBLIC_CONVEX_URL to .env.local
+```
+
+Deployment used for this project:
+
+- Cloud URL: `https://kindly-reindeer-860.convex.cloud`
+- HTTP URL:  `https://kindly-reindeer-860.convex.site`
+
+**On Vercel:** run `npx convex deploy` (or use the Convex Vercel integration) and
+add `NEXT_PUBLIC_CONVEX_URL` to the project's Environment Variables so the
+deployed route can reach the database.
+
+> The route references the mutation by name (`makeFunctionReference`) so it
+> compiles before codegen. After `npx convex dev`, it can be swapped for the
+> fully type-safe generated `api` reference — noted inline in the route file.
 
 ## AI Usage
 
@@ -117,12 +150,16 @@ protection.
     `Stats.tsx`, and the SVG connectors for the Edge and CAT sections.
   - Generated the data shapes and starter copy, which I then rewrote as original
     brand voice.
+  - Scaffolded the Convex schema/mutation and wired the `/api/leads` route to it.
 - **What I reviewed / changed manually:**
   - Caught a real build error during a local production build: a footer form
     passed an `onSubmit` handler while its parent was a **Server** Component,
     which fails to compile. I restructured to fix it, then aligned the footer to
     the reference layout.
   - Decided the server/client component boundary to keep First Load JS small.
+  - Kept the Next.js route as a validated boundary in front of Convex (rather than
+    calling Convex straight from the client), and added graceful handling for
+    when the database is unreachable or not yet configured.
   - Re-implemented the reference's decorative curved timelines as cleaner,
     responsive, accessible versions rather than copying their exact SVG.
   - Added reduced-motion handling, Escape-to-close on the mobile menu, and ARIA
@@ -135,7 +172,9 @@ protection.
 
 ## Improvements With More Time
 
-- Real database for lead capture (Supabase/Postgres) + email notification.
+- Email/Slack notification on new leads (Convex scheduled function or action).
+- Rate limiting + spam protection on the lead route; dedupe by email.
+- An auth-gated admin view backed by the existing `listLeads` query.
 - Real photography/illustration for the hero and course cards.
 - Scroll-reveal animations on section entry and a 2-up testimonial layout.
 - Unit tests (Vitest) for validation + `useActiveSection`; Playwright form test.
@@ -161,6 +200,10 @@ accredian-enterprise-clone/
 │   │                           #   Faqs, Testimonials, CtaBanner, Contact,
 │   │                           #   LeadCaptureForm
 │   └── ui/                     # Button, Card, Container, SectionHeading, Icon
+├── convex/
+│   ├── schema.ts               # `leads` table
+│   ├── leads.ts                # createLead mutation + listLeads query
+│   └── _generated/             # created by `npx convex dev` (not committed)
 ├── lib/
 │   ├── data.ts                 # Mock data (single source of truth)
 │   └── hooks/useActiveSection.ts

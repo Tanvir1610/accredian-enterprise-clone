@@ -1,37 +1,19 @@
 import { NextResponse } from "next/server";
-import { promises as fs } from "fs";
-import os from "os";
-import path from "path";
+import { ConvexHttpClient } from "convex/browser";
+import { makeFunctionReference } from "convex/server";
 import type { Lead, LeadResponse } from "@/types";
 
 // A simple, valid-enough email pattern for form validation.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// In-memory fallback store. Persists for the lifetime of the server process.
-// This is a deliberate simplification for the assignment scope — see README.
-const memoryStore: Lead[] = [];
-
-// Best-effort append to a JSON file in the OS temp dir. On serverless hosts
-// (e.g. Vercel) only the temp dir is writable and it is ephemeral, so this is
-// a demonstration of persistence rather than a durable store.
-async function persistLead(lead: Lead): Promise<void> {
-  memoryStore.push(lead);
-
-  try {
-    const file = path.join(os.tmpdir(), "meridian-leads.json");
-    let existing: Lead[] = [];
-    try {
-      const raw = await fs.readFile(file, "utf-8");
-      existing = JSON.parse(raw) as Lead[];
-    } catch {
-      // File does not exist yet — start a fresh array.
-    }
-    existing.push(lead);
-    await fs.writeFile(file, JSON.stringify(existing, null, 2), "utf-8");
-  } catch {
-    // If the filesystem is not writable, the in-memory store still holds it.
-  }
-}
+// Reference the Convex mutation by name so this route compiles without the
+// generated client. After you run `npx convex dev`, you can switch to the fully
+// type-safe generated reference instead:
+//
+//   import { api } from "@/convex/_generated/api";
+//   await convex.mutation(api.leads.createLead, lead);
+//
+const createLead = makeFunctionReference<"mutation">("leads:createLead");
 
 function validate(input: Partial<Lead>): {
   ok: boolean;
@@ -56,6 +38,9 @@ function validate(input: Partial<Lead>): {
 }
 
 // POST /api/leads
+// Validates the payload, then persists it to Convex (the `leads` table) via the
+// `createLead` mutation. Convex is the source of truth; this route stays as a
+// thin, validated boundary in front of it.
 export async function POST(request: Request) {
   let payload: Partial<Lead>;
 
@@ -86,8 +71,27 @@ export async function POST(request: Request) {
     message: payload.message!.trim(),
   };
 
-  await persistLead(lead);
-  // Server-side log so submissions are visible in dev and in Vercel logs.
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL ?? process.env.CONVEX_URL;
+
+  if (convexUrl) {
+    try {
+      const convex = new ConvexHttpClient(convexUrl);
+      await convex.mutation(createLead, lead);
+    } catch (err) {
+      console.error("[convex] failed to store lead", err);
+      const res: LeadResponse = {
+        ok: false,
+        message: "We couldn't save your request just now. Please try again shortly.",
+      };
+      return NextResponse.json(res, { status: 502 });
+    }
+  } else {
+    // Lets the app run in a bare checkout before Convex is configured.
+    console.warn(
+      "[leads] NEXT_PUBLIC_CONVEX_URL is not set — lead was validated but not persisted. Run `npx convex dev`."
+    );
+  }
+
   console.log("[lead captured]", { ...lead, at: new Date().toISOString() });
 
   const res: LeadResponse = {

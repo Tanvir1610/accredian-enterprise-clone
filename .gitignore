@@ -10,3 +10,6 @@ npm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 lib/leads-store.json
+
+# convex
+convex/_generated
