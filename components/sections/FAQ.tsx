@@ -4,7 +4,15 @@ import { useState } from "react";
 import Container from "@/components/ui/Container";
 import SectionHeading from "@/components/ui/SectionHeading";
 import Icon from "@/components/ui/Icon";
-import { FAQ_ITEMS } from "@/lib/data";
+import * as data from "@/lib/data";
+
+interface FAQItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+const FAQ_ITEMS = (data as any).FAQ_ITEMS ?? (data as any).faqItems ?? (data as any).default?.FAQ_ITEMS ?? (data as any).default?.faqItems ?? [];
 
 export default function FAQ() {
   // Track the currently open item; null means all collapsed.
@@ -14,14 +22,13 @@ export default function FAQ() {
     <section id="faq" className="scroll-mt-20 py-20 sm:py-24">
       <Container>
         <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading
-            eyebrow="FAQ"
-            title="Questions we hear from L&D and people teams"
-            intro="Still deciding? These are the things enterprise buyers usually want to confirm before a first conversation."
-          />
+          <SectionHeading title="Questions we hear from L&D and people teams" />
+          <p className="max-w-2xl text-sm leading-relaxed text-pine-700/75">
+            Still deciding? These are the things enterprise buyers usually want to confirm before a first conversation.
+          </p>
 
           <div className="divide-y divide-pine-100 border-y border-pine-100">
-            {FAQ_ITEMS.map((item) => {
+            {FAQ_ITEMS.map((item: FAQItem) => {
               const isOpen = openId === item.id;
               return (
                 <div key={item.id}>

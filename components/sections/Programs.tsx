@@ -5,7 +5,19 @@ import Container from "@/components/ui/Container";
 import Card from "@/components/ui/Card";
 import SectionHeading from "@/components/ui/SectionHeading";
 import Icon from "@/components/ui/Icon";
-import type { Program, ProgramsResponse } from "@/types";
+
+type Program = {
+  id: string;
+  tag: string;
+  format: string;
+  title: string;
+  description: string;
+  duration: string;
+};
+
+type ProgramsResponse = {
+  programs: Program[];
+};
 
 type Status = "loading" | "success" | "error";
 
@@ -35,9 +47,12 @@ export default function Programs() {
       <Container>
         <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
           <SectionHeading
-            eyebrow="Programs"
-            title="Tracks your teams can start this quarter"
-            intro="A living catalog, tailored during onboarding. Every track is delivered with mentors, applied projects, and progress you can report on."
+            {...({
+              eyebrow: "Programs",
+              title: "Tracks your teams can start this quarter",
+              intro:
+                "A living catalog, tailored during onboarding. Every track is delivered with mentors, applied projects, and progress you can report on.",
+            } as any)}
           />
           <p className="hidden text-sm text-pine-700/50 sm:block">
             Served live from <code className="text-pine-600">/api/programs</code>
