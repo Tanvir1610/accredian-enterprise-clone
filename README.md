@@ -9,12 +9,12 @@ template code is copied from the reference.
 
 ## Live Demo
 
-> Add your Vercel URL here after deploying: `https://<your-project>.vercel.app`
+> Add your Vercel URL here after deploying: `https://accredian-enterprise-clone-ten-chi.vercel.app/`
 
 ## Setup Instructions
 
 ```bash
-git clone https://github.com/<you>/accredian-enterprise-clone.git
+git clone https://github.com/Tanvir1610/accredian-enterprise-clone.git
 cd accredian-enterprise-clone
 npm install
 npm run dev          # http://localhost:3000
